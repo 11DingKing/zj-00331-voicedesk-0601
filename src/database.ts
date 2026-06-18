@@ -34,6 +34,7 @@ export function initDatabase(): void {
       status TEXT NOT NULL DEFAULT 'pending_review',
       department_id INTEGER,
       deadline TEXT,
+      is_supervised INTEGER NOT NULL DEFAULT 0,
       reviewer_id INTEGER,
       reviewer_name TEXT,
       review_note TEXT,
@@ -41,6 +42,17 @@ export function initDatabase(): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
       FOREIGN KEY (department_id) REFERENCES departments(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS supervision_records (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      message_id INTEGER NOT NULL,
+      supervisor_name TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      is_resolved INTEGER NOT NULL DEFAULT 0,
+      resolved_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      FOREIGN KEY (message_id) REFERENCES messages(id)
     );
 
     CREATE TABLE IF NOT EXISTS handle_records (
@@ -78,7 +90,11 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_messages_road ON messages(road_section);
     CREATE INDEX IF NOT EXISTS idx_messages_type ON messages(complaint_type);
     CREATE INDEX IF NOT EXISTS idx_messages_dept ON messages(department_id);
+    CREATE INDEX IF NOT EXISTS idx_messages_supervised ON messages(is_supervised);
+    CREATE INDEX IF NOT EXISTS idx_messages_deadline ON messages(deadline);
     CREATE INDEX IF NOT EXISTS idx_status_logs_message ON status_logs(message_id);
     CREATE INDEX IF NOT EXISTS idx_handle_records_message ON handle_records(message_id);
+    CREATE INDEX IF NOT EXISTS idx_supervision_message ON supervision_records(message_id);
+    CREATE INDEX IF NOT EXISTS idx_supervision_resolved ON supervision_records(is_resolved);
   `);
 }

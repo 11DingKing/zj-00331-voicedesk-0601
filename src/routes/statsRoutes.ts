@@ -40,4 +40,8 @@ router.get("/department", (req: Request, res: Response) => {
   res.json(statsService.statsByDepartment());
 });
 
+router.get("/supervision-ranking", (req: Request, res: Response) => {
+  res.json(statsService.supervisionRanking());
+});
+
 export default router;

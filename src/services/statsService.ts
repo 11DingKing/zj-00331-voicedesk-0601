@@ -26,6 +26,13 @@ export interface DepartmentStats {
   avg_days: number;
 }
 
+export interface SupervisionRanking {
+  department_id: number;
+  department_name: string;
+  supervision_count: number;
+  avg_overdue_days: number;
+}
+
 function calcStats(rows: any[]): any[] {
   return rows.map((r) => {
     const completed = r.completed || 0;
@@ -159,4 +166,37 @@ export function overallStats() {
       total > 0 ? Number(((completed / total) * 100).toFixed(1)) : 0,
     avg_days: avgDaysRow.avg_days ? Number(avgDaysRow.avg_days.toFixed(1)) : 0,
   };
+}
+
+export function supervisionRanking(): SupervisionRanking[] {
+  const rows = db
+    .prepare(
+      `SELECT
+        m.department_id,
+        d.name as department_name,
+        COUNT(DISTINCT sr.id) as supervision_count,
+        AVG(
+          CASE 
+            WHEN sr.resolved_at IS NOT NULL 
+            THEN CAST(julianday(sr.resolved_at) - julianday(m.deadline) AS REAL)
+            ELSE CAST(julianday('now', 'localtime') - julianday(m.deadline) AS REAL)
+          END
+        ) as avg_overdue_days
+      FROM supervision_records sr
+      INNER JOIN messages m ON m.id = sr.message_id
+      LEFT JOIN departments d ON d.id = m.department_id
+      WHERE m.department_id IS NOT NULL
+      GROUP BY m.department_id
+      ORDER BY supervision_count DESC, avg_overdue_days DESC`,
+    )
+    .all() as any[];
+
+  return rows.map((r) => ({
+    department_id: r.department_id,
+    department_name: r.department_name,
+    supervision_count: r.supervision_count,
+    avg_overdue_days: r.avg_overdue_days
+      ? Number(r.avg_overdue_days.toFixed(1))
+      : 0,
+  }));
 }

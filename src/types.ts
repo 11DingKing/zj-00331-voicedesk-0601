@@ -130,3 +130,19 @@ export interface VisitMessageDTO {
   satisfaction: Satisfaction;
   feedback?: string;
 }
+
+export interface SupervisionRecord {
+  id: number;
+  message_id: number;
+  supervisor_name: string;
+  reason: string;
+  is_resolved: number;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+export interface SuperviseMessageDTO {
+  message_id: number;
+  supervisor_name: string;
+  reason?: string;
+}

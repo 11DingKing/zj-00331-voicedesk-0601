@@ -6,10 +6,12 @@ import {
   HandleRecord,
   StatusLog,
   VisitRecord,
+  SupervisionRecord,
   SubmitMessageDTO,
   ReviewMessageDTO,
   HandleMessageDTO,
   VisitMessageDTO,
+  SuperviseMessageDTO,
   Satisfaction,
   ComplaintType,
 } from "../types";
@@ -207,6 +209,9 @@ export function handleMessage(dto: HandleMessageDTO): Message {
       "办理完毕，申请回访",
     );
   }
+
+  resolveSupervision(dto.message_id, dto.handler_name);
+
   return getMessageById(dto.message_id)!;
 }
 
@@ -258,6 +263,7 @@ export function visitMessage(dto: VisitMessageDTO): Message {
       dto.visitor_name,
       dto.feedback,
     );
+    resolveSupervision(dto.message_id, dto.visitor_name);
   }
   return getMessageById(dto.message_id)!;
 }
@@ -299,4 +305,155 @@ export function createDepartment(
     )
     .run(name, contactPerson, contactPhone);
   return getDepartmentById(result.lastInsertRowid as number)!;
+}
+
+export function checkOverdueAndSupervise(): number {
+  const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+  const overdueMessages = db
+    .prepare(
+      `SELECT * FROM messages 
+       WHERE status NOT IN ('completed', 'pending_review')
+         AND deadline IS NOT NULL 
+         AND deadline < ?
+         AND is_supervised = 0`,
+    )
+    .all(now) as Message[];
+
+  let count = 0;
+  const insertStmt = db.prepare(
+    `INSERT INTO supervision_records (message_id, supervisor_name, reason)
+     VALUES (?, ?, ?)`,
+  );
+  const updateStmt = db.prepare(
+    "UPDATE messages SET is_supervised = 1, updated_at = ? WHERE id = ?",
+  );
+
+  const transaction = db.transaction(() => {
+    for (const msg of overdueMessages) {
+      const reason = `办理时限已超期，自动触发督办。原定期限：${msg.deadline}`;
+      insertStmt.run(msg.id, "系统自动督办", reason);
+      updateStmt.run(now, msg.id);
+      logStatus(
+        msg.id,
+        msg.status,
+        msg.status,
+        "系统自动督办",
+        "超期未办结，自动督办",
+      );
+      count++;
+    }
+  });
+
+  transaction();
+  return count;
+}
+
+export function superviseMessage(dto: SuperviseMessageDTO): SupervisionRecord {
+  const msg = getMessageById(dto.message_id);
+  if (!msg) throw new Error("留言不存在");
+  if (msg.status === MessageStatus.COMPLETED)
+    throw new Error("已办结留言无需督办");
+
+  const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+  const reason = dto.reason || "人工督办催办";
+
+  const result = db
+    .prepare(
+      `INSERT INTO supervision_records (message_id, supervisor_name, reason)
+       VALUES (?, ?, ?)`,
+    )
+    .run(dto.message_id, dto.supervisor_name, reason);
+
+  db.prepare(
+    "UPDATE messages SET is_supervised = 1, updated_at = ? WHERE id = ?",
+  ).run(now, dto.message_id);
+
+  logStatus(
+    dto.message_id,
+    msg.status,
+    msg.status,
+    dto.supervisor_name,
+    `人工督办：${reason}`,
+  );
+
+  const id = result.lastInsertRowid as number;
+  return getSupervisionRecordById(id)!;
+}
+
+export function getSupervisionRecordById(id: number): SupervisionRecord | null {
+  return db
+    .prepare("SELECT * FROM supervision_records WHERE id = ?")
+    .get(id) as SupervisionRecord | null;
+}
+
+export function listSupervisionRecords(messageId: number): SupervisionRecord[] {
+  return db
+    .prepare(
+      "SELECT * FROM supervision_records WHERE message_id = ? ORDER BY id DESC",
+    )
+    .all(messageId) as SupervisionRecord[];
+}
+
+export function listSupervisedMessages(params?: {
+  department_id?: number;
+  is_resolved?: boolean;
+  page?: number;
+  page_size?: number;
+}): { list: Message[]; total: number } {
+  const conditions: string[] = ["is_supervised = 1"];
+  const args: any[] = [];
+
+  if (params?.department_id !== undefined) {
+    conditions.push("department_id = ?");
+    args.push(params.department_id);
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const total = (
+    db
+      .prepare(`SELECT COUNT(*) as cnt FROM messages ${where}`)
+      .get(...args) as any
+  ).cnt;
+
+  const page = params?.page || 1;
+  const pageSize = params?.page_size || 20;
+  const offset = (page - 1) * pageSize;
+
+  const list = db
+    .prepare(
+      `SELECT * FROM messages ${where} ORDER BY deadline ASC, id DESC LIMIT ? OFFSET ?`,
+    )
+    .all(...args, pageSize, offset) as Message[];
+
+  return { list, total };
+}
+
+function resolveSupervision(messageId: number, operatorName: string): void {
+  const now = new Date().toISOString().slice(0, 19).replace("T", " ");
+  const msg = getMessageById(messageId);
+  if (!msg) return;
+
+  const unresolved = db
+    .prepare(
+      "SELECT * FROM supervision_records WHERE message_id = ? AND is_resolved = 0",
+    )
+    .all(messageId) as SupervisionRecord[];
+
+  if (unresolved.length === 0) return;
+
+  db.prepare(
+    "UPDATE supervision_records SET is_resolved = 1, resolved_at = ? WHERE message_id = ? AND is_resolved = 0",
+  ).run(now, messageId);
+
+  db.prepare(
+    "UPDATE messages SET is_supervised = 0, updated_at = ? WHERE id = ?",
+  ).run(now, messageId);
+
+  logStatus(
+    messageId,
+    msg.status,
+    msg.status,
+    operatorName,
+    `督办销号：${unresolved.length}条督办记录已办结销号`,
+  );
 }

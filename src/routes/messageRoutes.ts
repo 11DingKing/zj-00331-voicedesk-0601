@@ -5,6 +5,7 @@ import {
   ReviewMessageDTO,
   HandleMessageDTO,
   VisitMessageDTO,
+  SuperviseMessageDTO,
   MessageStatus,
   StatusLabel,
   ComplaintType,
@@ -87,6 +88,7 @@ router.get("/messages/:id", (req: Request, res: Response) => {
   }
   const enriched = enrichMessage(msg) as any;
   enriched.handle_records = messageService.listHandleRecords(id);
+  enriched.supervision_records = messageService.listSupervisionRecords(id);
   enriched.status_logs = messageService.listStatusLogs(id).map((log: any) => ({
     ...log,
     from_status_label: log.from_status
@@ -193,6 +195,47 @@ router.get("/messages/:id/records", (req: Request, res: Response) => {
 router.get("/messages/:id/logs", (req: Request, res: Response) => {
   const id = Number(req.params.id);
   res.json(messageService.listStatusLogs(id));
+});
+
+router.get("/supervised/messages", (req: Request, res: Response) => {
+  const { department_id, page, page_size } = req.query;
+  const result = messageService.listSupervisedMessages({
+    department_id: department_id ? Number(department_id) : undefined,
+    page: page ? Number(page) : 1,
+    page_size: page_size ? Number(page_size) : 20,
+  });
+  res.json({
+    list: result.list.map(enrichMessage),
+    total: result.total,
+  });
+});
+
+router.post("/messages/:id/supervise", (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const dto: SuperviseMessageDTO = { message_id: id, ...req.body };
+    if (!dto.supervisor_name) {
+      return res.status(400).json({ error: "缺少督办人姓名" });
+    }
+    const record = messageService.superviseMessage(dto);
+    res.status(201).json(record);
+  } catch (e: any) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+router.post("/supervision/check", (req: Request, res: Response) => {
+  try {
+    const count = messageService.checkOverdueAndSupervise();
+    res.json({ triggered_count: count });
+  } catch (e: any) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+router.get("/messages/:id/supervisions", (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  res.json(messageService.listSupervisionRecords(id));
 });
 
 export default router;

@@ -6,6 +6,8 @@ import {
   handleMessage,
   visitMessage,
   createDepartment,
+  superviseMessage,
+  checkOverdueAndSupervise,
 } from "./services/messageService";
 import { ComplaintType, Satisfaction, MessageStatus } from "./types";
 
@@ -249,12 +251,109 @@ const m8 = submitMessage({
 updateMessageTime(m8.id, daysAgo(0));
 console.log(`留言8 (待审核): ${m8.title}`);
 
+const m9 = submitMessage({
+  title: "环城路绿化树木遮挡交通标志",
+  content:
+    "环城路与文昌路交叉口，行道树长得太茂盛了，把交通指示牌都挡住了，司机看不到标志容易出事故。",
+  submitter_name: "蒋师傅",
+  submitter_phone: "13800009999",
+  road_section: "环城路",
+  complaint_type: ComplaintType.ROAD_SAFETY,
+});
+updateMessageTime(m9.id, daysAgo(15), daysAgo(12), daysAgo(10), daysAgo(14));
+reviewMessage({
+  message_id: m9.id,
+  reviewer_id: 1,
+  reviewer_name: "审核员小王",
+  review_note: "道路安全隐患，请市政部门尽快修剪",
+  department_id: deptMunicipal.id,
+  deadline_days: 3,
+});
+startProcessing(m9.id, "李工");
+console.log(`留言9 (超期督办中-办理中): ${m9.title}`);
+
+const m10 = submitMessage({
+  title: "沿江路烧烤摊油烟扰民",
+  content:
+    "沿江路一到晚上就有好多烧烤摊，油烟大得不得了，窗户都不敢开，还有噪音到半夜，居民实在受不了。",
+  submitter_name: "沈阿姨",
+  submitter_phone: "13800010000",
+  road_section: "沿江路",
+  complaint_type: ComplaintType.ENVIRONMENT,
+});
+updateMessageTime(m10.id, daysAgo(20), daysAgo(8), daysAgo(5), daysAgo(18));
+reviewMessage({
+  message_id: m10.id,
+  reviewer_id: 1,
+  reviewer_name: "审核员小王",
+  review_note: "油烟扰民问题，请城管部门处理",
+  department_id: deptCity.id,
+  deadline_days: 5,
+});
+startProcessing(m10.id, "赵队长");
+superviseMessage({
+  message_id: m10.id,
+  supervisor_name: "督办科李科长",
+  reason: "群众多次反映仍未处理，需加快办理进度",
+});
+handleMessage({
+  message_id: m10.id,
+  handler_name: "赵队长",
+  verify_result: "核实晚间确实存在烧烤摊油烟扰民问题",
+  handle_progress:
+    "已联合环保部门开展专项整治，取缔无证烧烤摊3处，要求有证经营户安装油烟净化器",
+  to_visit: true,
+});
+visitMessage({
+  message_id: m10.id,
+  visitor_name: "回访员小李",
+  satisfaction: Satisfaction.SATISFIED,
+  feedback: "居民反映油烟情况明显改善，对处理结果满意",
+});
+console.log(`留言10 (已办结-曾被督办): ${m10.title}`);
+
+const m11 = submitMessage({
+  title: "解放路施工遗留建材占道",
+  content:
+    "解放路改造工程完工快一个月了，施工队留下的建材和垃圾还堆在人行道上，行人走路都不方便。",
+  submitter_name: "韩先生",
+  submitter_phone: "13800011111",
+  road_section: "解放路",
+  complaint_type: ComplaintType.CITY_APPEARANCE,
+});
+updateMessageTime(m11.id, daysAgo(25), daysAgo(10), daysAgo(8), daysAgo(22));
+reviewMessage({
+  message_id: m11.id,
+  reviewer_id: 1,
+  reviewer_name: "审核员小王",
+  review_note: "施工遗留问题，请城管部门督促清理",
+  department_id: deptCity.id,
+  deadline_days: 7,
+});
+startProcessing(m11.id, "赵队长");
+superviseMessage({
+  message_id: m11.id,
+  supervisor_name: "督办科李科长",
+  reason: "施工遗留问题拖延太久，影响市民出行",
+});
+console.log(`留言11 (超期督办中-办理中): ${m11.title}`);
+
+db.prepare(
+  "UPDATE messages SET deadline = ?, is_supervised = 0 WHERE id IN (?, ?)",
+).run(daysAgo(5), m3.id, m7.id);
+console.log(`已将留言3、留言7的办理时限设为5天前，用于测试自动督办`);
+
+const autoSupervisedCount = checkOverdueAndSupervise();
+console.log(`\n自动督办检查触发：${autoSupervisedCount} 条超期留言被自动督办`);
+
+const allMessages = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11];
 console.log("\n========== 种子数据创建完成 ==========");
-console.log(`共创建 ${[m1, m2, m3, m4, m5, m6, m7, m8].length} 条示例留言`);
+console.log(`共创建 ${allMessages.length} 条示例留言`);
 console.log(`各状态分布：`);
 console.log(`  待审核: 2条`);
 console.log(`  已受理: 2条`);
-console.log(`  办理中: 1条`);
+console.log(`  办理中: 3条（含督办中）`);
 console.log(`  待回访: 2条`);
-console.log(`  已办结: 1条`);
-console.log("\n运行 npm run dev 启动服务后访问 http://localhost:3000");
+console.log(`  已办结: 2条`);
+console.log(`  被督办: 3条（其中已销号1条）`);
+console.log("\n运行 npm run dev 启动服务后访问 http://localhost:3001");
