@@ -63,7 +63,7 @@ export function statsByRoad(): RoadStats[] {
         SUM(CASE WHEN m.status = 'completed' THEN 1 ELSE 0 END) as completed,
         SUM(CASE WHEN m.status = 'completed'
              AND (
-               SELECT MAX(s.created_at) FROM status_logs s
+               SELECT MIN(s.created_at) FROM status_logs s
                WHERE s.message_id = m.id AND s.to_status = 'completed'
              ) <= m.deadline
              THEN 1 ELSE 0 END) as on_time,
@@ -90,7 +90,7 @@ export function statsByType(): TypeStats[] {
         SUM(CASE WHEN m.status = 'completed' THEN 1 ELSE 0 END) as completed,
         SUM(CASE WHEN m.status = 'completed'
              AND (
-               SELECT MAX(s.created_at) FROM status_logs s
+               SELECT MIN(s.created_at) FROM status_logs s
                WHERE s.message_id = m.id AND s.to_status = 'completed'
              ) <= m.deadline
              THEN 1 ELSE 0 END) as on_time,
@@ -118,7 +118,7 @@ export function statsByDepartment(): DepartmentStats[] {
         SUM(CASE WHEN m.status = 'completed' THEN 1 ELSE 0 END) as completed,
         SUM(CASE WHEN m.status = 'completed'
              AND (
-               SELECT MAX(s.created_at) FROM status_logs s
+               SELECT MIN(s.created_at) FROM status_logs s
                WHERE s.message_id = m.id AND s.to_status = 'completed'
              ) <= m.deadline
              THEN 1 ELSE 0 END) as on_time,
@@ -126,7 +126,7 @@ export function statsByDepartment(): DepartmentStats[] {
              THEN CAST(julianday(
                (SELECT MAX(s.created_at) FROM status_logs s
                 WHERE s.message_id = m.id AND s.to_status = 'completed')
-             ) - julianday(m.reviewed_at) AS REAL)
+             ) - julianday(m.created_at) AS REAL)
              ELSE 0 END) as total_days
       FROM messages m
       LEFT JOIN departments d ON d.id = m.department_id
