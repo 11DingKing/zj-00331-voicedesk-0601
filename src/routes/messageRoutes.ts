@@ -96,11 +96,17 @@ router.get("/messages/:id", (req: Request, res: Response) => {
       : null,
     to_status_label: StatusLabel[log.to_status as MessageStatus],
   }));
-  const visit = messageService.getVisitRecord(id);
-  if (visit) {
+  const visitRecords = messageService.listVisitRecords(id);
+  enriched.visit_records = visitRecords.map((visit: any) => ({
+    ...visit,
+    satisfaction_label: SatisfactionLabel[visit.satisfaction as Satisfaction],
+  }));
+  if (visitRecords.length > 0) {
+    const latestVisit = visitRecords[visitRecords.length - 1];
     enriched.visit_record = {
-      ...visit,
-      satisfaction_label: SatisfactionLabel[visit.satisfaction as Satisfaction],
+      ...latestVisit,
+      satisfaction_label:
+        SatisfactionLabel[latestVisit.satisfaction as Satisfaction],
     };
   }
   res.json(enriched);
@@ -190,6 +196,17 @@ router.post("/messages/:id/visit", (req: Request, res: Response) => {
 router.get("/messages/:id/records", (req: Request, res: Response) => {
   const id = Number(req.params.id);
   res.json(messageService.listHandleRecords(id));
+});
+
+router.get("/messages/:id/visits", (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  const records = messageService.listVisitRecords(id);
+  res.json(
+    records.map((visit: any) => ({
+      ...visit,
+      satisfaction_label: SatisfactionLabel[visit.satisfaction as Satisfaction],
+    })),
+  );
 });
 
 router.get("/messages/:id/logs", (req: Request, res: Response) => {

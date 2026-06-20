@@ -35,6 +35,7 @@ export function initDatabase(): void {
       department_id INTEGER,
       deadline TEXT,
       is_supervised INTEGER NOT NULL DEFAULT 0,
+      current_round INTEGER NOT NULL DEFAULT 1,
       reviewer_id INTEGER,
       reviewer_name TEXT,
       review_note TEXT,
@@ -58,6 +59,7 @@ export function initDatabase(): void {
     CREATE TABLE IF NOT EXISTS handle_records (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       message_id INTEGER NOT NULL,
+      round INTEGER NOT NULL DEFAULT 1,
       handler_name TEXT NOT NULL,
       verify_result TEXT NOT NULL,
       handle_progress TEXT NOT NULL,
@@ -79,6 +81,7 @@ export function initDatabase(): void {
     CREATE TABLE IF NOT EXISTS visit_records (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       message_id INTEGER NOT NULL,
+      round INTEGER NOT NULL DEFAULT 1,
       visitor_name TEXT NOT NULL,
       satisfaction TEXT NOT NULL,
       feedback TEXT,
@@ -94,6 +97,8 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_messages_deadline ON messages(deadline);
     CREATE INDEX IF NOT EXISTS idx_status_logs_message ON status_logs(message_id);
     CREATE INDEX IF NOT EXISTS idx_handle_records_message ON handle_records(message_id);
+    CREATE INDEX IF NOT EXISTS idx_handle_records_round ON handle_records(message_id, round);
+    CREATE INDEX IF NOT EXISTS idx_visit_records_round ON visit_records(message_id, round);
     CREATE INDEX IF NOT EXISTS idx_supervision_message ON supervision_records(message_id);
     CREATE INDEX IF NOT EXISTS idx_supervision_resolved ON supervision_records(is_resolved);
   `);

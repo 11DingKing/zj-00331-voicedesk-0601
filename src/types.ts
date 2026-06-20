@@ -53,6 +53,7 @@ export interface Message {
   status: MessageStatus;
   department_id: number | null;
   deadline: string | null;
+  current_round: number;
   reviewer_id: number | null;
   reviewer_name: string | null;
   review_note: string | null;
@@ -72,6 +73,7 @@ export interface Department {
 export interface HandleRecord {
   id: number;
   message_id: number;
+  round: number;
   handler_name: string;
   verify_result: string;
   handle_progress: string;
@@ -91,6 +93,7 @@ export interface StatusLog {
 export interface VisitRecord {
   id: number;
   message_id: number;
+  round: number;
   visitor_name: string;
   satisfaction: Satisfaction;
   feedback: string | null;

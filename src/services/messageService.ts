@@ -158,10 +158,7 @@ export function startProcessing(
 ): Message {
   const msg = getMessageById(messageId);
   if (!msg) throw new Error("留言不存在");
-  if (
-    msg.status !== MessageStatus.ACCEPTED &&
-    msg.status !== MessageStatus.COMPLETED
-  ) {
+  if (msg.status !== MessageStatus.ACCEPTED) {
     throw new Error("当前状态不可开始办理");
   }
   const now = new Date().toISOString().slice(0, 19).replace("T", " ");
@@ -187,10 +184,11 @@ export function handleMessage(dto: HandleMessageDTO): Message {
     throw new Error("当前状态不可回填办理信息");
 
   db.prepare(
-    `INSERT INTO handle_records (message_id, handler_name, verify_result, handle_progress)
-     VALUES (?, ?, ?, ?)`,
+    `INSERT INTO handle_records (message_id, round, handler_name, verify_result, handle_progress)
+     VALUES (?, ?, ?, ?, ?)`,
   ).run(
     dto.message_id,
+    msg.current_round,
     dto.handler_name,
     dto.verify_result,
     dto.handle_progress,
@@ -206,7 +204,7 @@ export function handleMessage(dto: HandleMessageDTO): Message {
       MessageStatus.PROCESSING,
       MessageStatus.PENDING_VISIT,
       dto.handler_name,
-      "办理完毕，申请回访",
+      `办理完毕，申请回访（第${msg.current_round}轮）`,
     );
   }
 
@@ -230,10 +228,11 @@ export function visitMessage(dto: VisitMessageDTO): Message {
     throw new Error("当前状态不可回访");
 
   db.prepare(
-    `INSERT INTO visit_records (message_id, visitor_name, satisfaction, feedback)
-     VALUES (?, ?, ?, ?)`,
+    `INSERT INTO visit_records (message_id, round, visitor_name, satisfaction, feedback)
+     VALUES (?, ?, ?, ?, ?)`,
   ).run(
     dto.message_id,
+    msg.current_round,
     dto.visitor_name,
     dto.satisfaction,
     dto.feedback || null,
@@ -242,15 +241,16 @@ export function visitMessage(dto: VisitMessageDTO): Message {
   const now = new Date().toISOString().slice(0, 19).replace("T", " ");
 
   if (dto.satisfaction === Satisfaction.DISSATISFIED) {
+    const nextRound = msg.current_round + 1;
     db.prepare(
-      "UPDATE messages SET status = ?, updated_at = ? WHERE id = ?",
-    ).run(MessageStatus.PROCESSING, now, dto.message_id);
+      "UPDATE messages SET status = ?, current_round = ?, updated_at = ? WHERE id = ?",
+    ).run(MessageStatus.PROCESSING, nextRound, now, dto.message_id);
     logStatus(
       dto.message_id,
       MessageStatus.PENDING_VISIT,
       MessageStatus.PROCESSING,
       dto.visitor_name,
-      `回访不满意，退回重办。${dto.feedback || ""}`,
+      `第${msg.current_round}轮回访不满意，退回重办，进入第${nextRound}轮办理。${dto.feedback || ""}`,
     );
   } else {
     db.prepare(
@@ -261,19 +261,22 @@ export function visitMessage(dto: VisitMessageDTO): Message {
       MessageStatus.PENDING_VISIT,
       MessageStatus.COMPLETED,
       dto.visitor_name,
-      dto.feedback,
+      `第${msg.current_round}轮回访完成。${dto.feedback || ""}`,
     );
     resolveSupervision(dto.message_id, dto.visitor_name);
   }
   return getMessageById(dto.message_id)!;
 }
 
-export function getVisitRecord(messageId: number): VisitRecord | null {
+export function listVisitRecords(messageId: number): VisitRecord[] {
   return db
-    .prepare(
-      "SELECT * FROM visit_records WHERE message_id = ? ORDER BY id DESC LIMIT 1",
-    )
-    .get(messageId) as VisitRecord | null;
+    .prepare("SELECT * FROM visit_records WHERE message_id = ? ORDER BY id ASC")
+    .all(messageId) as VisitRecord[];
+}
+
+export function getVisitRecord(messageId: number): VisitRecord | null {
+  const records = listVisitRecords(messageId);
+  return records.length > 0 ? records[records.length - 1] : null;
 }
 
 export function listStatusLogs(messageId: number): StatusLog[] {
